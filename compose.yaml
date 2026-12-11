@@ -1,0 +1,13 @@
+# For a trusted LAN, set MUSICBOT_BIND_IP to this host's LAN IP in .env.
+services:
+  musicbot:
+    image: ghcr.io/limitpea-hash/teamspeak-music-bot:1.12.3-netease.1
+    restart: unless-stopped
+    ports:
+      - "${MUSICBOT_BIND_IP:-127.0.0.1}:${MUSICBOT_PORT:-3000}:3000/tcp"
+    environment:
+      NODE_ENV: production
+    volumes:
+      - musicbot-data:/app/data
+volumes:
+  musicbot-data:

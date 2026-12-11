@@ -176,6 +176,27 @@ export interface BotStatus {
   liveVoice: RealtimeVoiceTelemetry;
 }
 
+// Try a different entitled quality only when the provider reported a quality
+// mismatch. An explicit platform rejection is surfaced without repeated requests.
+async function lookupPlaybackUrl(provider: MusicProvider, song: QueuedSong, isConnected: () => boolean): Promise<SongUrlResult | null> {
+  try {
+    return await provider.getSongUrl(song.id);
+  } catch (error) {
+    if (!(error instanceof SongUrlUnavailable) || error.failure.code !== "quality_denied") throw error;
+    for (const quality of provider.getFallbackQualities?.() ?? []) {
+      if (!isConnected()) return null;
+      try {
+        const result = await provider.getSongUrl(song.id, quality);
+        if (result?.url) return result;
+      } catch (candidate) {
+        if (!(candidate instanceof SongUrlUnavailable) || candidate.failure.code !== "quality_denied") throw candidate;
+      }
+    }
+    throw error;
+  }
+}
+
+
 export class BotInstance extends EventEmitter {
   readonly id: string;
   name: string;
@@ -1126,26 +1147,6 @@ export class BotInstance extends EventEmitter {
     return failure?.songId === song.id && failure.platform === song.platform ? failure : null;
   }
 
-  // Try a different entitled quality only when the provider reported a quality
-  // mismatch. An explicit platform rejection is surfaced without repeated requests.
-  private async lookupPlaybackUrl(provider: MusicProvider, song: QueuedSong): Promise<SongUrlResult | null> {
-    try {
-      return await provider.getSongUrl(song.id);
-    } catch (error) {
-      if (!(error instanceof SongUrlUnavailable) || error.failure.code !== "quality_denied") throw error;
-      for (const quality of provider.getFallbackQualities?.() ?? []) {
-        if (!this.connected) return null;
-        try {
-          const result = await provider.getSongUrl(song.id, quality);
-          if (result?.url) return result;
-        } catch (candidate) {
-          if (!(candidate instanceof SongUrlUnavailable) || candidate.failure.code !== "quality_denied") throw candidate;
-        }
-      }
-      throw error;
-    }
-  }
-
   /** Resolve URL for a song and start playing it. Skips to next if URL fails. */
   async resolveAndPlay(song: QueuedSong): Promise<boolean> {
     this.lastPlaybackFailure = null;
@@ -1171,7 +1172,7 @@ export class BotInstance extends EventEmitter {
           song.id = detail.id;
         }
       }
-      const result = await this.lookupPlaybackUrl(provider, song);
+      const result = await lookupPlaybackUrl(provider, song, () => this.connected);
       if (!result?.url) {
         this.logger.warn({ songId: song.id, name: song.name }, "No URL available, skipping");
         return false;

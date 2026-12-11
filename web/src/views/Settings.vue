@@ -268,6 +268,14 @@
     <section v-if="can('platform.auth') && (providerOn('netease') || providerOn('qq') || providerOn('bilibili') || providerOn('kugou'))" class="settings-section">
       <h2 class="section-title">音乐账号</h2>
 
+      <div v-if="accountBotId" class="form-group">
+        <label for="account-bot">登录目标机器人</label>
+        <select id="account-bot" class="input" v-model="accountBotId">
+          <option v-for="bot in store.bots" :key="bot.id" :value="bot.id">{{ bot.name }}</option>
+        </select>
+      </div>
+      <p v-else class="empty-hint">没有可用的机器人。请先在「机器人管理」中创建机器人；若只想绑定个人网易云账号，可在页面上方的「我的网易云账号」中扫码。</p>
+
       <!-- NetEase -->
       <div v-if="providerOn('netease')" class="account-card">
         <div class="account-header">
@@ -285,7 +293,7 @@
             class="login-btn"
             :class="{ active: neteaseLoginMode === 'qr' }"
             @click="startQrLogin('netease')"
-            :disabled="neteaseQr.loading"
+            :disabled="!accountBotId || neteaseQr.loading"
           >
             <Icon icon="mdi:qrcode" />
             扫码登录
@@ -302,7 +310,8 @@
 
         <!-- QR Code -->
         <div v-if="neteaseLoginMode === 'qr'" class="qr-section">
-          <div v-if="neteaseQr.loading" class="qr-loading">
+          <p v-if="neteaseQr.error" class="user-error" role="alert">{{ neteaseQr.error }}</p>
+          <div v-else-if="neteaseQr.loading" class="qr-loading">
             <Icon icon="mdi:loading" class="spin" />
             生成二维码中...
           </div>
@@ -334,7 +343,7 @@
             placeholder="粘贴网易云音乐Cookie..."
             rows="3"
           />
-          <button class="btn-primary btn-save" @click="saveCookie('netease')">保存Cookie</button>
+          <button class="btn-primary btn-save" :disabled="!accountBotId" @click="saveCookie('netease')">保存Cookie</button>
         </div>
       </div>
 
@@ -355,7 +364,7 @@
             class="login-btn"
             :class="{ active: qqLoginMode === 'qr' }"
             @click="startQrLogin('qq')"
-            :disabled="qqQr.loading"
+            :disabled="!accountBotId || qqQr.loading"
           >
             <Icon icon="mdi:qrcode" />
             扫码登录
@@ -372,7 +381,8 @@
 
         <!-- QR Code -->
         <div v-if="qqLoginMode === 'qr'" class="qr-section">
-          <div v-if="qqQr.loading" class="qr-loading">
+          <p v-if="qqQr.error" class="user-error" role="alert">{{ qqQr.error }}</p>
+          <div v-else-if="qqQr.loading" class="qr-loading">
             <Icon icon="mdi:loading" class="spin" />
             生成二维码中...
           </div>
@@ -404,7 +414,7 @@
             placeholder="粘贴QQ音乐Cookie..."
             rows="3"
           />
-          <button class="btn-primary btn-save" @click="saveCookie('qq')">保存Cookie</button>
+          <button class="btn-primary btn-save" :disabled="!accountBotId" @click="saveCookie('qq')">保存Cookie</button>
         </div>
       </div>
       <!-- BiliBili -->
@@ -424,7 +434,7 @@
             class="login-btn"
             :class="{ active: bilibiliLoginMode === 'qr' }"
             @click="startQrLogin('bilibili')"
-            :disabled="bilibiliQr.loading"
+            :disabled="!accountBotId || bilibiliQr.loading"
           >
             <Icon icon="mdi:qrcode" />
             扫码登录
@@ -441,7 +451,8 @@
 
         <!-- QR Code -->
         <div v-if="bilibiliLoginMode === 'qr'" class="qr-section">
-          <div v-if="bilibiliQr.loading" class="qr-loading">
+          <p v-if="bilibiliQr.error" class="user-error" role="alert">{{ bilibiliQr.error }}</p>
+          <div v-else-if="bilibiliQr.loading" class="qr-loading">
             <Icon icon="mdi:loading" class="spin" />
             生成二维码中...
           </div>
@@ -473,7 +484,7 @@
             placeholder="粘贴哔哩哔哩Cookie..."
             rows="3"
           />
-          <button class="btn-primary btn-save" @click="saveCookie('bilibili')">保存Cookie</button>
+          <button class="btn-primary btn-save" :disabled="!accountBotId" @click="saveCookie('bilibili')">保存Cookie</button>
         </div>
       </div>
 
@@ -494,7 +505,7 @@
             class="login-btn"
             :class="{ active: kugouLoginMode === 'qr' }"
             @click="startQrLogin('kugou')"
-            :disabled="kugouQr.loading"
+            :disabled="!accountBotId || kugouQr.loading"
           >
             <Icon icon="mdi:qrcode" />
             扫码登录
@@ -511,7 +522,8 @@
 
         <!-- QR Code -->
         <div v-if="kugouLoginMode === 'qr'" class="qr-section">
-          <div v-if="kugouQr.loading" class="qr-loading">
+          <p v-if="kugouQr.error" class="user-error" role="alert">{{ kugouQr.error }}</p>
+          <div v-else-if="kugouQr.loading" class="qr-loading">
             <Icon icon="mdi:loading" class="spin" />
             生成二维码中...
           </div>
@@ -543,7 +555,7 @@
             placeholder="粘贴酷狗Cookie (token=...; userid=...)..."
             rows="3"
           />
-          <button class="btn-primary btn-save" @click="saveCookie('kugou')">保存Cookie</button>
+          <button class="btn-primary btn-save" :disabled="!accountBotId" @click="saveCookie('kugou')">保存Cookie</button>
         </div>
       </div>
     </section>
@@ -1203,7 +1215,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, reactive, computed, onMounted, onUnmounted } from 'vue';
+import { ref, reactive, computed, watch, onMounted, onUnmounted } from 'vue';
 import { Icon } from '@iconify/vue';
 import axios from 'axios';
 import AvatarUpload from '../components/AvatarUpload.vue';
@@ -1499,26 +1511,36 @@ async function testJellyfin() {
   }
 }
 
-// QR state
+// Shared music credentials always belong to an explicitly visible bot.
+const explicitAccountBotId = ref('');
+const accountBotId = computed({
+  get: () => store.bots.find(bot => bot.id === explicitAccountBotId.value)?.id
+    ?? store.activeBot?.id
+    ?? '',
+  set: (id: string) => { explicitAccountBotId.value = id; },
+});
+
 interface QrState {
   loading: boolean;
   dataUrl: string;
+  error: string;
   key: string;
+  generation: number;
   status: 'waiting' | 'scanned' | 'confirmed' | 'expired';
   pollTimer: ReturnType<typeof setInterval> | null;
 }
 
 const neteaseQr = reactive<QrState>({
-  loading: false, dataUrl: '', key: '', status: 'waiting', pollTimer: null,
+  loading: false, dataUrl: '', error: '', key: '', generation: 0, status: 'waiting', pollTimer: null,
 });
 const qqQr = reactive<QrState>({
-  loading: false, dataUrl: '', key: '', status: 'waiting', pollTimer: null,
+  loading: false, dataUrl: '', error: '', key: '', generation: 0, status: 'waiting', pollTimer: null,
 });
 const bilibiliQr = reactive<QrState>({
-  loading: false, dataUrl: '', key: '', status: 'waiting', pollTimer: null,
+  loading: false, dataUrl: '', error: '', key: '', generation: 0, status: 'waiting', pollTimer: null,
 });
 const kugouQr = reactive<QrState>({
-  loading: false, dataUrl: '', key: '', status: 'waiting', pollTimer: null,
+  loading: false, dataUrl: '', error: '', key: '', generation: 0, status: 'waiting', pollTimer: null,
 });
 
 function getQrState(platform: string): QrState {
@@ -1527,79 +1549,106 @@ function getQrState(platform: string): QrState {
   return platform === 'netease' ? neteaseQr : qqQr;
 }
 
+function resetQr(qr: QrState) {
+  if (qr.pollTimer) clearInterval(qr.pollTimer);
+  qr.pollTimer = null;
+  qr.generation++;
+  qr.key = '';
+  qr.dataUrl = '';
+  qr.error = '';
+  qr.loading = false;
+  qr.status = 'waiting';
+}
+
+watch(accountBotId, () => {
+  for (const qr of [neteaseQr, qqQr, bilibiliQr, kugouQr]) resetQr(qr);
+  for (const auth of [neteaseAuth, qqAuth, bilibiliAuth, kugouAuth]) {
+    Object.assign(auth, { loggedIn: false, nickname: '' });
+  }
+  void checkAuthStatus();
+}, { flush: 'sync' });
+
 async function checkAuthStatus() {
   // allSettled: one slow/unconfigured platform must not hide the others'
   // status (jellyfin probes its server with a real HTTP round-trip).
-  const botId = store.activeBotId ?? undefined;
+  const botId = accountBotId.value;
+  const jellyfinBotId = store.activeBotId;
+  if (!botId) return;
   const [nRes, qRes, bRes, kRes, jRes] = await Promise.allSettled([
     axios.get('/api/auth/status', { params: { platform: 'netease', botId } }),
     axios.get('/api/auth/status', { params: { platform: 'qq', botId } }),
     axios.get('/api/auth/status', { params: { platform: 'bilibili', botId } }),
     axios.get('/api/auth/status', { params: { platform: 'kugou', botId } }),
-    axios.get('/api/auth/status', { params: { platform: 'jellyfin', botId } }),
+    jellyfinBotId ? axios.get('/api/auth/status', { params: { platform: 'jellyfin', botId: jellyfinBotId } }) : Promise.resolve(null),
   ]);
+  if (botId !== accountBotId.value) return;
   if (nRes.status === 'fulfilled') Object.assign(neteaseAuth, nRes.value.data);
   if (qRes.status === 'fulfilled') Object.assign(qqAuth, qRes.value.data);
   if (bRes.status === 'fulfilled') Object.assign(bilibiliAuth, bRes.value.data);
   if (kRes.status === 'fulfilled') Object.assign(kugouAuth, kRes.value.data);
-  if (jRes.status === 'fulfilled') {
+  if (jRes.status === 'fulfilled' && jRes.value && jellyfinBotId === store.activeBotId) {
     jellyfinAuth.loggedIn = Boolean(jRes.value.data?.loggedIn);
     jellyfinAuth.nickname = jRes.value.data?.nickname ?? '';
   }
 }
 
 async function startQrLogin(platform: string) {
+  const botId = accountBotId.value;
+  if (!botId) return;
   const qr = getQrState(platform);
   if (platform === 'netease') neteaseLoginMode.value = 'qr';
   else if (platform === 'bilibili') bilibiliLoginMode.value = 'qr';
   else if (platform === 'kugou') kugouLoginMode.value = 'qr';
   else qqLoginMode.value = 'qr';
 
-  // Stop existing poll
-  if (qr.pollTimer) clearInterval(qr.pollTimer);
+  resetQr(qr);
+  const generation = qr.generation;
   qr.loading = true;
-  qr.dataUrl = '';
-  qr.status = 'waiting';
 
   try {
-    const res = await axios.post('/api/auth/qrcode', { platform, botId: store.activeBotId ?? undefined });
+    const res = await axios.post('/api/auth/qrcode', { platform, botId });
     const { qrUrl, qrImg, key } = res.data;
-    qr.key = key;
+    if (typeof key !== 'string' || !key || (!qrImg && !qrUrl)) throw new Error('Missing QR login data');
 
     // Use server-generated QR image if available, otherwise generate client-side
-    if (qrImg) {
-      qr.dataUrl = qrImg;
-    } else {
+    let dataUrl = qrImg;
+    if (!dataUrl) {
       // QR codes must be dark-on-light to stay scannable. Do NOT invert the
       // colours for the dark theme: many in-app scanners (notably the Kugou
       // music app) cannot decode a light-on-dark QR, so a themed code looks
       // fine on screen but silently fails to scan. The white quiet-zone frames
       // it cleanly in dark mode anyway.
-      qr.dataUrl = await QRCode.toDataURL(qrUrl, {
+      dataUrl = await QRCode.toDataURL(qrUrl, {
         width: 200,
         margin: 2,
         color: { dark: '#000000', light: '#ffffff' },
       });
     }
 
+    if (qr.generation !== generation || accountBotId.value !== botId) return;
+    qr.key = key;
+    qr.dataUrl = dataUrl;
     qr.loading = false;
-
-    // Start polling
-    qr.pollTimer = setInterval(() => pollQrStatus(platform), 2000);
+    qr.pollTimer = setInterval(() => pollQrStatus(platform, botId, generation), 2000);
   } catch (err) {
+    if (qr.generation !== generation) return;
     qr.loading = false;
-    console.error('QR generation failed:', err);
+    const status = axios.isAxiosError(err) ? err.response?.status : undefined;
+    qr.error = status === 404 ? '机器人已不存在，请刷新页面后重试。'
+      : status === 403 ? '当前账号没有权限为该机器人登录音乐平台。'
+      : '暂时无法生成二维码，请重试。';
   }
 }
 
-async function pollQrStatus(platform: string) {
+async function pollQrStatus(platform: string, botId: string, generation: number) {
   const qr = getQrState(platform);
-  if (!qr.key) return;
+  if (!qr.key || qr.generation !== generation || accountBotId.value !== botId) return;
 
   try {
     const res = await axios.get('/api/auth/qrcode/status', {
-      params: { key: qr.key, platform, botId: store.activeBotId ?? undefined },
+      params: { key: qr.key, platform, botId },
     });
+    if (qr.generation !== generation || accountBotId.value !== botId) return;
     qr.status = res.data.status;
 
     if (qr.status === 'confirmed') {
@@ -1718,9 +1767,10 @@ async function saveCookie(platform: string) {
   const cookie = platform === 'bilibili' ? bilibiliCookie.value
     : platform === 'kugou' ? kugouCookie.value
     : platform === 'netease' ? neteaseCookie.value : qqCookie.value;
-  if (!cookie) return;
+  const botId = accountBotId.value;
+  if (!cookie || !botId) return;
   try {
-    await axios.post('/api/auth/cookie', { platform, cookie, botId: store.activeBotId ?? undefined });
+    await axios.post('/api/auth/cookie', { platform, cookie, botId });
     await checkAuthStatus();
   } catch {
     // Ignore
@@ -2506,8 +2556,7 @@ function auditActionClass(action: string): string {
 }
 
 onMounted(() => {
-  store.fetchBots(); // Refresh bot status on page visit
-  checkAuthStatus();
+  void store.fetchBots().then(checkAuthStatus).catch(() => {});
   loadQuality();
   loadIdleTimeout(); // also populates the Spotify config form (same endpoint)
   loadSpotifyStatus();
@@ -2520,10 +2569,7 @@ onMounted(() => {
 });
 
 onUnmounted(() => {
-  if (neteaseQr.pollTimer) clearInterval(neteaseQr.pollTimer);
-  if (qqQr.pollTimer) clearInterval(qqQr.pollTimer);
-  if (bilibiliQr.pollTimer) clearInterval(bilibiliQr.pollTimer);
-  if (kugouQr.pollTimer) clearInterval(kugouQr.pollTimer);
+  for (const qr of [neteaseQr, qqQr, bilibiliQr, kugouQr]) resetQr(qr);
 });
 </script>
 

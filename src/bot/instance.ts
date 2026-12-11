@@ -19,7 +19,8 @@ import {
   type RealtimeVoiceTelemetry,
 } from "../audio/realtime-voice-telemetry.js";
 import { PlayQueue, PlayMode, type QueuedSong } from "../audio/queue.js";
-import type { MusicProvider, Platform, Song } from "../music/provider.js";
+import type { MusicProvider, Platform, PlayFailure, Song, SongUrlResult } from "../music/provider.js";
+import { RiskControlError, SongUrlUnavailable, toPlayFailure } from "../music/provider.js";
 import {
   parseCommand,
   canRunCommand,
@@ -1118,8 +1119,36 @@ export class BotInstance extends EventEmitter {
     return requestedBy ? { ...song, requestedBy } : { ...song };
   }
 
+  private lastPlaybackFailure: PlayFailure | null = null;
+
+  getPlaybackFailure(song: Pick<Song, "id" | "platform">): PlayFailure | null {
+    const failure = this.lastPlaybackFailure;
+    return failure?.songId === song.id && failure.platform === song.platform ? failure : null;
+  }
+
+  // Try a different entitled quality only when the provider reported a quality
+  // mismatch. An explicit platform rejection is surfaced without repeated requests.
+  private async lookupPlaybackUrl(provider: MusicProvider, song: QueuedSong): Promise<SongUrlResult | null> {
+    try {
+      return await provider.getSongUrl(song.id);
+    } catch (error) {
+      if (!(error instanceof SongUrlUnavailable) || error.failure.code !== "quality_denied") throw error;
+      for (const quality of provider.getFallbackQualities?.() ?? []) {
+        if (!this.connected) return null;
+        try {
+          const result = await provider.getSongUrl(song.id, quality);
+          if (result?.url) return result;
+        } catch (candidate) {
+          if (!(candidate instanceof SongUrlUnavailable) || candidate.failure.code !== "quality_denied") throw candidate;
+        }
+      }
+      throw error;
+    }
+  }
+
   /** Resolve URL for a song and start playing it. Skips to next if URL fails. */
   async resolveAndPlay(song: QueuedSong): Promise<boolean> {
+    this.lastPlaybackFailure = null;
     if (!this.connected) {
       this.logger.warn({ songId: song.id, name: song.name }, "resolveAndPlay called on disconnected bot — skipping");
       return false;
@@ -1142,7 +1171,7 @@ export class BotInstance extends EventEmitter {
           song.id = detail.id;
         }
       }
-      const result = await provider.getSongUrl(song.id);
+      const result = await this.lookupPlaybackUrl(provider, song);
       if (!result?.url) {
         this.logger.warn({ songId: song.id, name: song.name }, "No URL available, skipping");
         return false;
@@ -1277,7 +1306,12 @@ export class BotInstance extends EventEmitter {
       this.emit("stateChange");
       return true;
     } catch (err) {
-      this.logger.error({ err, songId: song.id }, "Failed to resolve URL");
+      this.lastPlaybackFailure = toPlayFailure(song.platform, song.id, err);
+      if (err instanceof RiskControlError || err instanceof SongUrlUnavailable) {
+        this.logger.warn({ platform: song.platform, songId: song.id, code: this.lastPlaybackFailure.code }, "Music provider refused playback URL");
+      } else {
+        this.logger.error({ err, songId: song.id }, "Failed to resolve URL");
+      }
       return false;
     }
   }

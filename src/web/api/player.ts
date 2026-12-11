@@ -723,7 +723,7 @@ export function createPlayerRouter(
         const ok = await bot.playSingleSong({ ...song }, requesterName(req));
         return ok
           ? { ok: true, message: `正在播放：${song.name || 'Unknown'} - ${song.artist || 'Unknown'}` }
-          : { ok: false, message: `无法播放「${song.name || song.id}」（区域/版权限制）` };
+          : { ok: false, message: bot.getPlaybackFailure?.(song)?.message ?? `无法播放「${song.name || song.id}」：未能启动播放` };
       });
       res.json(body);
     } catch (err) {
@@ -765,7 +765,7 @@ export function createPlayerRouter(
           bot.getPlayer().resetFailures();
           const ok = await bot.resolveAndPlay(queue.current()!);
           if (!ok) {
-            return { ok: false, message: `无法播放「${song.name || song.id}」（区域/版权限制）` };
+            return { ok: false, message: bot.getPlaybackFailure?.(song)?.message ?? `无法播放「${song.name || song.id}」：未能启动播放` };
           }
           return { ok: true, message: `正在播放：${song.name || 'Unknown'} - ${song.artist || 'Unknown'}` };
         }
@@ -804,7 +804,7 @@ export function createPlayerRouter(
         bot.getPlayer().resetFailures();
         const ok = await bot.resolveAndPlay(queue.current()!);
         if (!ok) {
-          return { ok: false, message: `无法播放「${song.name || song.id}」（区域/版权限制）` };
+          return { ok: false, message: bot.getPlaybackFailure?.(song)?.message ?? `无法播放「${song.name || song.id}」：未能启动播放` };
         }
         return { ok: true, message: `正在播放：${song.name || "Unknown"} - ${song.artist || "Unknown"}` };
       });

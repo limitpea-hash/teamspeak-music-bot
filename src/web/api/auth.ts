@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { musicRequestError } from "../../music/request-error.js";
 import type { Request, Response } from "express";
 import type { MusicProvider } from "../../music/provider.js";
 import type { CookieStore, CookiePlatform } from "../../music/auth.js";
@@ -69,7 +70,7 @@ export function createAuthRouter(
       res.json({ platform: provider.platform, ...status });
     } catch (err) {
       logger.error({ err }, "Auth status check failed");
-      res.status(500).json({ error: (err as Error).message });
+      res.status(500).json({ error: musicRequestError(err).message });
     }
   });
 
@@ -80,11 +81,11 @@ export function createAuthRouter(
       if (!bot) return;
       const provider = providerFor(bot, platform);
       const qr = await provider.getQrCode();
-      logger.info({ platform, botId: bot.id, key: qr.key }, "QR code generated");
+      logger.info({ platform, botId: bot.id }, "QR code generated");
       res.json(qr);
     } catch (err) {
       logger.error({ err }, "QR code generation failed");
-      res.status(500).json({ error: (err as Error).message });
+      res.status(500).json({ error: musicRequestError(err).message });
     }
   });
 
@@ -99,7 +100,7 @@ export function createAuthRouter(
       if (!bot) return;
       const provider = providerFor(bot, platform as string);
       const status = await provider.checkQrCodeStatus(key as string);
-      logger.info({ platform, botId: bot.id, status, key }, "QR status check");
+      logger.info({ platform, botId: bot.id, status }, "QR status check");
 
       // When confirmed, persist this bot's cookie.
       if (status === "confirmed") {
@@ -114,7 +115,7 @@ export function createAuthRouter(
       res.json({ status });
     } catch (err) {
       logger.error({ err }, "QR status check failed");
-      res.status(500).json({ error: (err as Error).message });
+      res.status(500).json({ error: musicRequestError(err).message });
     }
   });
 
@@ -184,7 +185,7 @@ export function createAuthRouter(
       res.json(await target.provider.testConnection!(jellyfinCandidateFrom(body, stored)));
     } catch (err) {
       logger.error({ err }, "Jellyfin test connection failed");
-      res.status(500).json({ error: (err as Error).message });
+      res.status(500).json({ error: musicRequestError(err).message });
     }
   });
 
@@ -215,7 +216,7 @@ export function createAuthRouter(
       res.json(result);
     } catch (err) {
       logger.error({ err }, "Jellyfin login failed");
-      res.status(500).json({ error: (err as Error).message });
+      res.status(500).json({ error: musicRequestError(err).message });
     }
   });
 
@@ -236,7 +237,7 @@ export function createAuthRouter(
       const success = await provider.sendSmsCode(phone);
       res.json({ success });
     } catch (err) {
-      res.status(500).json({ error: (err as Error).message });
+      res.status(500).json({ error: musicRequestError(err).message });
     }
   });
 
@@ -260,7 +261,7 @@ export function createAuthRouter(
       }
       res.json({ success });
     } catch (err) {
-      res.status(500).json({ error: (err as Error).message });
+      res.status(500).json({ error: musicRequestError(err).message });
     }
   });
 
@@ -333,7 +334,7 @@ export function createAuthRouter(
       logger.info({ platform, botId: bot.id }, "Platform credential cleared");
       res.json({ success: true });
     } catch (err) {
-      res.status(500).json({ error: (err as Error).message });
+      res.status(500).json({ error: musicRequestError(err).message });
     }
   });
 

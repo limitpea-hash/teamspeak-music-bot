@@ -1,4 +1,5 @@
 import express, { Router, type Request, type Response } from "express";
+import { musicRequestError } from "../../music/request-error.js";
 import type { MusicProvider, Song, Album, SearchResult } from "../../music/provider.js";
 import type { BotManager } from "../../bot/manager.js";
 import type { BotInstance } from "../../bot/instance.js";
@@ -182,7 +183,7 @@ export function createMusicRouter(
         res.json({ song });
       } catch (err) {
         logger.warn({ err }, "Local audio upload failed");
-        res.status(400).json({ error: (err as Error).message });
+        res.status(400).json({ error: musicRequestError(err).message });
       }
     },
   );
@@ -211,7 +212,7 @@ export function createMusicRouter(
       res.json(result);
     } catch (err) {
       logger.error({ err }, "Search failed");
-      res.status(500).json({ error: (err as Error).message });
+      res.status(500).json({ error: musicRequestError(err).message });
     }
   });
 
@@ -271,7 +272,7 @@ export function createMusicRouter(
       res.json({ songs, albums, playlists, artists });
     } catch (err) {
       logger.error({ err }, "Unified search failed");
-      res.status(500).json({ error: (err as Error).message });
+      res.status(500).json({ error: musicRequestError(err).message });
     }
   });
 
@@ -290,7 +291,7 @@ export function createMusicRouter(
       }
       res.json(song);
     } catch (err) {
-      res.status(500).json({ error: (err as Error).message });
+      res.status(500).json({ error: musicRequestError(err).message });
     }
   });
 
@@ -301,7 +302,7 @@ export function createMusicRouter(
       const songs = await provider.getPlaylistSongs(req.params.id);
       res.json({ songs });
     } catch (err) {
-      res.status(500).json({ error: (err as Error).message });
+      res.status(500).json({ error: musicRequestError(err).message });
     }
   });
 
@@ -312,7 +313,7 @@ export function createMusicRouter(
       const playlists = await provider.getRecommendPlaylists();
       res.json({ playlists });
     } catch (err) {
-      res.status(500).json({ error: (err as Error).message });
+      res.status(500).json({ error: musicRequestError(err).message });
     }
   });
 
@@ -323,7 +324,7 @@ export function createMusicRouter(
       const songs = await provider.getAlbumSongs(req.params.id);
       res.json({ songs });
     } catch (err) {
-      res.status(500).json({ error: (err as Error).message });
+      res.status(500).json({ error: musicRequestError(err).message });
     }
   });
 
@@ -349,7 +350,7 @@ export function createMusicRouter(
       }
       res.json(result);
     } catch (err) {
-      res.status(500).json({ error: (err as Error).message });
+      res.status(500).json({ error: musicRequestError(err).message });
     }
   });
 
@@ -360,7 +361,7 @@ export function createMusicRouter(
       const lyrics = await provider.getLyrics(req.params.id);
       res.json({ lyrics });
     } catch (err) {
-      res.status(500).json({ error: (err as Error).message });
+      res.status(500).json({ error: musicRequestError(err).message });
     }
   });
 
@@ -390,7 +391,7 @@ export function createMusicRouter(
       }
       res.json({ artist, songs, albums });
     } catch (err) {
-      res.status(500).json({ error: (err as Error).message });
+      res.status(500).json({ error: musicRequestError(err).message });
     }
   });
 
@@ -406,7 +407,7 @@ export function createMusicRouter(
       res.json({ songs });
     } catch (err) {
       logger.error({ err }, "Get daily recommend songs failed");
-      res.status(500).json({ error: (err as Error).message });
+      res.status(500).json({ error: musicRequestError(err).message });
     }
   });
 
@@ -422,7 +423,7 @@ export function createMusicRouter(
       res.json({ songs });
     } catch (err) {
       logger.error({ err }, "Get personal FM failed");
-      res.status(500).json({ error: (err as Error).message });
+      res.status(500).json({ error: musicRequestError(err).message });
     }
   });
 
@@ -438,7 +439,7 @@ export function createMusicRouter(
       res.json({ playlists });
     } catch (err) {
       logger.error({ err }, "Get user playlists failed");
-      res.status(500).json({ error: (err as Error).message });
+      res.status(500).json({ error: musicRequestError(err).message });
     }
   });
 
@@ -458,7 +459,7 @@ export function createMusicRouter(
       res.json({ playlist: detail });
     } catch (err) {
       logger.error({ err }, "Get playlist detail failed");
-      res.status(500).json({ error: (err as Error).message });
+      res.status(500).json({ error: musicRequestError(err).message });
     }
   });
 
@@ -479,7 +480,7 @@ export function createMusicRouter(
       }
     } catch (err) {
       logger.error({ err }, "Get bilibili popular failed");
-      res.status(500).json({ error: (err as Error).message });
+      res.status(500).json({ error: musicRequestError(err).message });
     }
   });
 
@@ -507,7 +508,7 @@ export function createMusicRouter(
       }
     } catch (err) {
       logger.error({ err }, "Get bilibili parts failed");
-      res.status(500).json({ error: (err as Error).message });
+      res.status(500).json({ error: musicRequestError(err).message });
     }
   });
 
@@ -562,7 +563,7 @@ export function createMusicRouter(
       res.json({ albums: (await p.getLatestAlbums?.(limit)) ?? [] });
     } catch (err) {
       logger.error({ err }, "Jellyfin latest albums failed");
-      res.status(500).json({ error: (err as Error).message });
+      res.status(500).json({ error: musicRequestError(err).message });
     }
   });
 
@@ -574,7 +575,7 @@ export function createMusicRouter(
       res.json({ songs: (await p.getMostPlayed?.(limit)) ?? [] });
     } catch (err) {
       logger.error({ err }, "Jellyfin most played failed");
-      res.status(500).json({ error: (err as Error).message });
+      res.status(500).json({ error: musicRequestError(err).message });
     }
   });
 
@@ -588,7 +589,7 @@ export function createMusicRouter(
       res.json({ songs: (await p.getFavoriteSongs?.(limit)) ?? [] });
     } catch (err) {
       logger.error({ err }, "Jellyfin favorites failed");
-      res.status(500).json({ error: (err as Error).message });
+      res.status(500).json({ error: musicRequestError(err).message });
     }
   });
 
@@ -600,7 +601,7 @@ export function createMusicRouter(
       res.json({ genres: (await p.getGenres?.(limit)) ?? [] });
     } catch (err) {
       logger.error({ err }, "Jellyfin genres failed");
-      res.status(500).json({ error: (err as Error).message });
+      res.status(500).json({ error: musicRequestError(err).message });
     }
   });
 
@@ -612,7 +613,7 @@ export function createMusicRouter(
       res.json({ songs: (await p.getGenreSongs?.(req.params.id, limit)) ?? [] });
     } catch (err) {
       logger.error({ err }, "Jellyfin genre songs failed");
-      res.status(500).json({ error: (err as Error).message });
+      res.status(500).json({ error: musicRequestError(err).message });
     }
   });
 

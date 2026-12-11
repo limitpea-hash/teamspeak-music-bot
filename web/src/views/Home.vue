@@ -245,7 +245,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, watch, onMounted } from 'vue';
+import { ref, computed, watch } from 'vue';
 import { RouterLink } from 'vue-router';
 import { Icon } from '@iconify/vue';
 import { usePlayerStore, type Source } from '../stores/player.js';
@@ -321,9 +321,9 @@ async function playFm(platform: Source) {
   await store.startFm(platform);
 }
 
-onMounted(() => {
-  store.fetchHomeData();
-});
+watch(() => store.activeBotId, () => {
+  void store.fetchHomeData();
+}, { immediate: true });
 </script>
 
 <style lang="scss" scoped>

@@ -6,6 +6,8 @@
     </button>
     <div v-if="loading" class="loading">加载中...</div>
 
+    <div v-else-if="!botId" class="loading">请先选择一个机器人，再打开{{ kind === 'album' ? '专辑' : '歌单' }}。</div>
+
     <template v-else-if="playlist">
       <!-- Hero Header -->
       <div class="playlist-hero">
@@ -54,7 +56,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue';
+import { ref, computed, onMounted, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import { Icon } from '@iconify/vue';
 import axios from 'axios';
@@ -81,7 +83,11 @@ interface PlaylistDetail {
   songCount: number;
 }
 
-const kind = (route.meta.kind as string) ?? 'playlist'; // 'playlist' | 'album'
+const kind = computed(() => route.meta.kind === 'album' ? 'album' : 'playlist');
+const collectionId = computed(() => typeof route.params.id === 'string' ? route.params.id : '');
+const collectionPlatform = computed(() => typeof route.query.platform === 'string' ? route.query.platform : 'netease');
+const botId = computed(() => store.bots.find((bot) => bot.id === store.activeBotId)?.id);
+const loadingBots = ref(!botId.value);
 
 const playlist = ref<PlaylistDetail | null>(null);
 const songs = ref<Song[]>([]);
@@ -89,9 +95,10 @@ const loading = ref(true);
 const favorited = ref(false);
 
 async function playAll() {
-  const id = route.params.id as string;
-  const platform = (route.query.platform as string) || 'netease';
-  if (kind === 'album') {
+  if (!botId.value) return;
+  const id = collectionId.value;
+  const platform = collectionPlatform.value;
+  if (kind.value === 'album') {
     await store.playAlbum(id, platform);
   } else {
     await store.playPlaylist(id, platform);
@@ -99,27 +106,32 @@ async function playAll() {
 }
 
 onMounted(async () => {
-  const id = route.params.id as string;
-  const platform = (route.query.platform as string) || 'netease';
+  if (!loadingBots.value) return;
+  try { await store.fetchBots(); } catch { /* show the no-bot state */ }
+  finally { loadingBots.value = false; }
+});
 
-  const detailUrl = kind === 'album'
-    ? `/api/music/album/${id}/detail`
-    : `/api/music/playlist/${id}/detail`;
-  const songsUrl = kind === 'album'
-    ? `/api/music/album/${id}`
-    : `/api/music/playlist/${id}`;
+watch([collectionId, collectionPlatform, kind, botId, loadingBots],
+  async ([id, platform, collectionKind, selectedBotId, pendingBots], _previous, onCleanup) => {
+  const request = new AbortController();
+  onCleanup(() => request.abort());
+  playlist.value = null;
+  songs.value = [];
+  favorited.value = false;
+  loading.value = pendingBots || Boolean(selectedBotId && id);
+  if (pendingBots || !selectedBotId || !id) return;
 
-  // allSettled, not Promise.all — if detail 404s but songs is fine
-  // (e.g., a QQ playlist whose detail endpoint flaked but the song
-  // list resolved), we still want to show the songs rather than
-  // the "不存在" empty state. For albums, detail always 404s — that
-  // is intentional; the fallback stub below handles it.
+  const root = collectionKind === 'album' ? 'album' : 'playlist';
+  const url = `/api/music/${root}/${encodeURIComponent(id)}`;
+  const options = { params: { platform, botId: selectedBotId }, signal: request.signal };
+  // Albums have no separate detail endpoint; tracks supply their display title.
   const [detailRes, songsRes] = await Promise.allSettled([
-    axios.get(detailUrl, { params: { platform } }),
-    axios.get(songsUrl, { params: { platform } }),
+    collectionKind === 'playlist' ? axios.get(`${url}/detail`, options) : Promise.resolve(null),
+    axios.get(url, options),
   ]);
+  if (request.signal.aborted) return;
 
-  const detail = detailRes.status === 'fulfilled' ? detailRes.value.data?.playlist : null;
+  const detail = detailRes.status === 'fulfilled' ? detailRes.value?.data?.playlist : null;
   const songList = songsRes.status === 'fulfilled' ? (songsRes.value.data?.songs ?? []) : [];
 
   if (detail) {
@@ -127,7 +139,7 @@ onMounted(async () => {
   } else if (songList.length > 0) {
     // Fall back to a stub built from the route + first song. For albums,
     // every song's `album` field carries the real album name.
-    const fallbackName = kind === 'album'
+    const fallbackName = collectionKind === 'album'
       ? (songList[0]?.album || '专辑')
       : '歌单';
     playlist.value = {
@@ -146,12 +158,12 @@ onMounted(async () => {
   songs.value = songList;
 
   // Check favorite status after songs are resolved
-  if (kind === 'playlist') {
+  if (collectionKind === 'playlist') {
     favorited.value = store.isFavorited(id, platform);
   }
 
   loading.value = false;
-});
+}, { immediate: true });
 
 async function toggleFavorite() {
   const id = route.params.id as string;

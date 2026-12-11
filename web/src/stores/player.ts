@@ -149,6 +149,8 @@ export const usePlayerStore = defineStore('player', {
     jellyfinGenres: [] as { id: string; name: string }[],
     authStatus: { jellyfin: false, netease: false, qq: false, kugou: false, spotify: false },
     lastFetchTime: 0,
+    homeDataBotId: null as string | null,
+    homeFetchSequence: 0,
 
     // Favorited playlists (fetched from server, isolated per WebUI user)
     favoritedPlaylists: [] as FavoritePlaylist[],
@@ -357,8 +359,9 @@ export const usePlayerStore = defineStore('player', {
     async fetchBots() {
       const res = await axios.get('/api/bot');
       this.bots = res.data.bots;
-      if (!this.activeBotId && this.bots.length > 0) {
-        this.activeBotId = this.bots[0].id;
+      if (!this.bots.some((bot) => bot.id === this.activeBotId)) {
+        this.scopedBotId = null;
+        this.activeBotId = this.bots[0]?.id ?? null;
       }
       // Sync elapsed from each bot's status
       for (const bot of this.bots) {
@@ -758,9 +761,27 @@ export const usePlayerStore = defineStore('player', {
     },
 
     async fetchHomeData() {
+      const botId = this.activeBotId;
+      const request = ++this.homeFetchSequence;
+      if (botId !== this.homeDataBotId) {
+        this.homeDataBotId = botId;
+        this.lastFetchTime = 0;
+        this.userPlaylists = { jellyfin: [], netease: [], qq: [], kugou: [], spotify: [] };
+        this.recommendPlaylists = { netease: [], qq: [], kugou: [], spotify: [] };
+        this.dailySongs = { netease: [], qq: [], kugou: [], spotify: [] };
+        this.jellyfinLatestAlbums = [];
+        this.jellyfinMostPlayed = [];
+        this.jellyfinFavorites = [];
+        this.jellyfinGenres = [];
+        this.bilibiliPopular = [];
+        this.authStatus = { jellyfin: false, netease: false, qq: false, kugou: false, spotify: false };
+      }
+      // Favorites are per web account, not per bot.
+      void this.fetchFavorites();
       // The provider gate decides which sources to even ask about — disabled
       // sources are skipped entirely (their sidecars may not be running).
       await this.fetchProviders();
+      if (!botId || request !== this.homeFetchSequence || botId !== this.activeBotId) return;
       const has = (p: string) => this.enabledProviders.includes(p);
       const skip = Promise.reject(new Error('provider disabled'));
       // Pre-rejected sentinel: mark handled so it never surfaces as unhandled.
@@ -769,7 +790,6 @@ export const usePlayerStore = defineStore('player', {
       // Always check auth status first — if it changed since the cached
       // fetch (e.g., user logged in/out as a different account), the
       // cached playlists belong to a different user and we MUST refetch.
-      const botId = this.activeBotId ?? undefined;
       const [jfAuthRes, neAuthRes, qqAuthRes, kugouAuthRes, spAuthRes] = await Promise.allSettled([
         has('jellyfin') ? axios.get('/api/auth/status', { params: { platform: 'jellyfin', botId } }) : skip,
         has('netease') ? axios.get('/api/auth/status', { params: { platform: 'netease', botId } }) : skip,
@@ -777,6 +797,7 @@ export const usePlayerStore = defineStore('player', {
         has('kugou') ? axios.get('/api/auth/status', { params: { platform: 'kugou', botId } }) : skip,
         has('spotify') ? axios.get('/api/auth/status', { params: { platform: 'spotify', botId } }) : skip,
       ]);
+      if (request !== this.homeFetchSequence || botId !== this.activeBotId) return;
       const newAuth = {
         jellyfin: jfAuthRes.status === 'fulfilled' && !!jfAuthRes.value.data?.loggedIn,
         netease: neAuthRes.status === 'fulfilled' && !!neAuthRes.value.data?.loggedIn,
@@ -790,15 +811,12 @@ export const usePlayerStore = defineStore('player', {
         newAuth.qq !== this.authStatus.qq ||
         newAuth.kugou !== this.authStatus.kugou ||
         newAuth.spotify !== this.authStatus.spotify;
+      if (authChanged) this.lastFetchTime = 0;
       this.authStatus.jellyfin = newAuth.jellyfin;
       this.authStatus.netease = newAuth.netease;
       this.authStatus.qq = newAuth.qq;
       this.authStatus.kugou = newAuth.kugou;
       this.authStatus.spotify = newAuth.spotify;
-
-      // Favorites are user-local and cheap; always refresh them, even on a
-      // home-data cache hit, so hearts stay correct across tabs/sessions.
-      this.fetchFavorites();
 
       // Cache hit only if auth is unchanged AND within TTL.
       if (
@@ -883,6 +901,7 @@ export const usePlayerStore = defineStore('player', {
         ...jellyfinPromises,
       ]);
 
+      if (request !== this.homeFetchSequence || botId !== this.activeBotId) return;
       const [neRecPL, neDaily, neUserPL, qqRecPL, qqDaily, qqUserPL, kgRecPL, kgDaily, kgUserPL, bili,
         jfLatest, jfMost, jfFav, jfGenres, jfUserPL] = results;
 

@@ -65,7 +65,7 @@
 
     <div v-if="!historyLoading && userAvailable.length === 0 && history.length === 0" class="empty-state">
       <Icon icon="mdi:music-box-outline" class="empty-icon" />
-      <div>登录网易云或QQ音乐后，这里将显示你的歌单和播放记录</div>
+      <div>{{ store.activeBotId ? '登录网易云或QQ音乐后，这里将显示你的歌单和播放记录' : '请先创建并选择一个机器人，再查看音乐库。' }}</div>
     </div>
   </div>
 </template>
@@ -86,7 +86,7 @@ const store = usePlayerStore();
 const history = ref<Song[]>([]);
 const historyLoading = ref(true);
 
-const userAvailable = computed<Source[]>(() => store.availableSources);
+const userAvailable = computed<Source[]>(() => store.activeBotId ? store.availableSources : []);
 
 const userSource = ref<Source>(loadTabSource('library.user'));
 watch(userSource, (v) => saveTabSource('library.user', v));
@@ -99,24 +99,26 @@ const userSourceSafe = computed<Source>(() =>
 
 const currentUserPlaylists = computed(() => store.userPlaylists[userSourceSafe.value] ?? []);
 
-onMounted(async () => {
-  if (!store.activeBotId) {
-    await store.fetchBots();
-  }
-
-  store.fetchHomeData();
-
-  if (store.activeBotId) {
-    try {
-      const res = await axios.get(`/api/player/${store.activeBotId}/history`);
-      history.value = res.data.history ?? [];
-    } catch {
-      // API may not be ready
-    }
-  }
-
-  historyLoading.value = false;
+onMounted(() => {
+  if (!store.activeBotId) void store.fetchBots().catch(() => {});
 });
+
+watch(() => store.activeBotId, async (botId, _previous, onCleanup) => {
+  const request = new AbortController();
+  onCleanup(() => request.abort());
+  history.value = [];
+  void store.fetchHomeData();
+  historyLoading.value = Boolean(botId);
+  if (!botId) return;
+  try {
+    const res = await axios.get(`/api/player/${botId}/history`, { signal: request.signal });
+    if (!request.signal.aborted) history.value = res.data.history ?? [];
+  } catch {
+    // A stopped bot may not have history yet.
+  } finally {
+    if (!request.signal.aborted) historyLoading.value = false;
+  }
+}, { immediate: true });
 </script>
 
 <style lang="scss" scoped>

@@ -5,12 +5,12 @@
 # 无需本地编译，无需 Node.js / 构建工具链。
 # 镜像内置：Node.js, FFmpeg, Opus 编码器，原生模块均已交叉编译。
 #
-# latest 跟随本仓库 main 的定制版；固定版本可使用 :1.12.3。
+# 使用本仓库发布的网易云整合版镜像；预构建部署只需下载本文件。
 # 如需本地构建（开发或 fork），见底部注释。
 
 services:
   tsmusicbot:
-    image: ghcr.io/slldyd2077/teamspeak-music-bot:latest
+    image: ghcr.io/limitpea-hash/teamspeak-music-bot:1.12.3-netease.1
     container_name: tsmusicbot
     # Use host network so the bot can reach TS3 server on LAN
     # If your TS3 server is on the same machine, this is required
